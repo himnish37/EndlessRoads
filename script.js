@@ -234,7 +234,7 @@
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x73787c, roughness: 0.95 });
 
   // =========================================================================
-  // BMW 3 SERIES–INSPIRED SPORTS SEDAN (-Z FORWARD)
+  // fmw RE SERIES–INSPIRED SPORTS SEDAN (-Z FORWARD)
   // =========================================================================
   const carGroup = new THREE.Group();
   const carBody = new THREE.Group();
@@ -1138,9 +1138,10 @@
 
     // Progressive 300 km/h torque & aero drag (~5.2-5.5s 0-100 km/h)
     const speedRatio = Math.max(0, car.speed / MAX_SPEED_MS);
-    const engineForce = 6.9 * (1 - 0.52 * Math.pow(speedRatio, 1.35));
-    const aeroDrag = 0.00052 * car.speed * Math.abs(car.speed);
-    const rollingDrag = (offRoad ? 0.55 : 0.14) * car.speed;
+    const engineForce = 6.9 * (1 - 0.42 * Math.pow(speedRatio, 1.35));
+    const aeroDrag = 0.0002 * car.speed * Math.abs(car.speed);
+    const rollingDrag = (offRoad ? 0.55 : 0.025) * car.speed;
+
 
     let targetPitch = 0;
 
