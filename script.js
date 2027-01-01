@@ -36,6 +36,7 @@
   };
 
   const settings = {
+    realistic: true,
     preset: 'high',
     timeOfDay: 'day',
     shadows: true,
@@ -99,7 +100,6 @@
     return (ry - 0.14) + hill * smooth;
   }
 
-  // Deterministic pseudo-random helper for chunk props
   function seededRandom(seed) {
     const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
     return x - Math.floor(x);
@@ -124,14 +124,14 @@
   renderer.shadowMap.enabled = settings.shadows;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.12;
   container.appendChild(renderer.domElement);
 
   // Lights
-  const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3b5230, 0.75);
+  const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3b5230, 0.78);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff5e4, 1.35);
+  const sunLight = new THREE.DirectionalLight(0xfff6e5, 1.45);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 1;
@@ -146,7 +146,7 @@
   scene.add(sunLight.target);
 
   // =========================================================================
-  // PROCEDURAL TEXTURES (ROAD & LICENSE PLATE)
+  // PROCEDURAL TEXTURES (ROAD, ASPHALT BUMP & LICENSE PLATE)
   // =========================================================================
   function createRoadTexture() {
     const c = document.createElement('canvas');
@@ -154,11 +154,9 @@
     c.height = 512;
     const ctx = c.getContext('2d');
 
-    // Asphalt base
     ctx.fillStyle = '#2d3138';
     ctx.fillRect(0, 0, 512, 512);
 
-    // Subtle grain
     for (let i = 0; i < 6000; i++) {
       const gx = Math.random() * 512;
       const gy = Math.random() * 512;
@@ -167,17 +165,14 @@
       ctx.fillRect(gx, gy, 2, 2);
     }
 
-    // Gravel shoulders on outer edges
     ctx.fillStyle = '#4e524d';
     ctx.fillRect(0, 0, 58, 512);
     ctx.fillRect(454, 0, 58, 512);
 
-    // Crisp white edge lines
     ctx.fillStyle = '#e8ecf0';
     ctx.fillRect(68, 0, 10, 512);
     ctx.fillRect(434, 0, 10, 512);
 
-    // Dashed yellow center line
     ctx.fillStyle = '#eab308';
     ctx.fillRect(251, 30, 10, 190);
     ctx.fillRect(251, 286, 10, 190);
@@ -186,6 +181,25 @@
     tex.wrapS = THREE.ClampToEdgeWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.anisotropy = 8;
+    return tex;
+  }
+
+  function createRoadBumpTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 9000; i++) {
+      const v = 90 + Math.floor(Math.random() * 80);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 4);
     return tex;
   }
 
@@ -204,15 +218,17 @@
     ctx.fillStyle = '#111827';
     ctx.font = 'bold 34px monospace';
     ctx.fillText('M CI 4773', 44, 45);
-    const tex = new THREE.CanvasTexture(c);
-    return tex;
+    return new THREE.CanvasTexture(c);
   }
 
   const roadTexture = createRoadTexture();
+  const roadBumpTex = createRoadBumpTexture();
   const roadMat = new THREE.MeshStandardMaterial({
     map: roadTexture,
-    roughness: 0.88,
-    metalness: 0.05
+    bumpMap: roadBumpTex,
+    bumpScale: 0.035,
+    roughness: 0.78,
+    metalness: 0.08
   });
 
   const terrainMat = new THREE.MeshStandardMaterial({
@@ -234,17 +250,20 @@
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x73787c, roughness: 0.95 });
 
   // =========================================================================
-  // fmw RE SERIES–INSPIRED SPORTS SEDAN (-Z FORWARD)
+  // BMW 3 SERIES–INSPIRED SPORTS SEDAN (-Z FORWARD)
   // =========================================================================
   const carGroup = new THREE.Group();
   const carBody = new THREE.Group();
   carGroup.add(carBody);
   scene.add(carGroup);
 
-  const paintMat = new THREE.MeshStandardMaterial({
-    color: 0xa60f24, // Deep metallic crimson red
-    metalness: 0.68,
-    roughness: 0.24
+  const paintMat = new THREE.MeshPhysicalMaterial({
+    color: 0xa60f24,
+    metalness: 0.72,
+    roughness: 0.2,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    reflectivity: 1.0
   });
   const blackGlossMat = new THREE.MeshStandardMaterial({
     color: 0x111317,
@@ -409,7 +428,6 @@
     pivot.position.set(wp.x, wp.y, wp.z);
     carGroup.add(pivot);
 
-    // Caliper stays fixed on pivot
     const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.14), caliperMat);
     caliper.position.set(wp.x < 0 ? 0.04 : -0.04, 0.04, 0.12);
     pivot.add(caliper);
@@ -426,7 +444,6 @@
     rim.rotation.z = Math.PI / 2;
     spinGroup.add(rim);
 
-    // Spokes for visible rotation
     const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.42, 0.06), chromeMat);
     spinGroup.add(spoke);
     const spoke2 = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.06, 0.42), chromeMat);
@@ -440,7 +457,7 @@
   // ENDLESS CHUNK SYSTEM
   // =========================================================================
   const chunks = new Map();
-  let chunkPropsObstacles = []; // lightweight list for gentle deflection
+  let chunkPropsObstacles = [];
 
   function buildChunk(chunkIndex) {
     const group = new THREE.Group();
@@ -458,7 +475,6 @@
       const rx = getRoadX(z);
       const ry = getRoadY(z) + 0.02;
       const tang = getRoadTangent(z);
-      // Right vector perpendicular to tangent in XZ plane
       const lenXZ = Math.hypot(tang.x, tang.z) || 1;
       const rightX = -tang.z / lenXZ;
       const rightZ = tang.x / lenXZ;
@@ -503,7 +519,6 @@
         const y = getTerrainY(x, z);
         tPos.push(x, y, z);
 
-        // Subtle vertex color variation for grassy countryside
         const dist = Math.abs(x - rx);
         const shade = 0.85 + 0.15 * Math.sin(x * 0.08 + z * 0.06);
         if (dist < SHOULDER_WIDTH * 0.65) {
@@ -536,7 +551,7 @@
     terrainMesh.receiveShadow = true;
     group.add(terrainMesh);
 
-    // 3. Scenery props (trees, bushes, rocks outside road shoulder)
+    // 3. Scenery props
     const propObstacles = [];
     const baseCount = Math.round(28 * (settings.sceneryDensity / 100));
 
@@ -555,7 +570,6 @@
       const y = getTerrainY(x, z);
 
       if (r4 < 0.65) {
-        // Tree
         const scale = 0.85 + seededRandom(seed + 4) * 0.85;
         const tree = new THREE.Group();
         const trunk = new THREE.Mesh(trunkGeo, trunkMat);
@@ -579,14 +593,12 @@
           propObstacles.push({ x, z, r: 0.75 * scale });
         }
       } else if (r4 < 0.86) {
-        // Bush
         const bush = new THREE.Mesh(bushGeo, bushMat);
         const s = 0.7 + seededRandom(seed + 5) * 0.9;
         bush.scale.set(s * 1.2, s * 0.75, s * 1.2);
         bush.position.set(x, y + 0.25 * s, z);
         group.add(bush);
       } else {
-        // Rock
         const rock = new THREE.Mesh(rockGeo, rockMat);
         const s = 0.5 + seededRandom(seed + 6) * 0.8;
         rock.scale.set(s * 1.3, s * 0.8, s);
@@ -618,7 +630,6 @@
     const minIdx = currentIdx - behind;
     const maxIdx = currentIdx + ahead;
 
-    // Remove out-of-range chunks
     for (const [idx, c] of chunks.entries()) {
       if (idx < minIdx || idx > maxIdx) {
         scene.remove(c.group);
@@ -628,14 +639,12 @@
       }
     }
 
-    // Add missing chunks
     for (let idx = minIdx; idx <= maxIdx; idx++) {
       if (!chunks.has(idx)) {
         chunks.set(idx, buildChunk(idx));
       }
     }
 
-    // Gather nearby obstacles for gentle deflection
     chunkPropsObstacles = [];
     for (let idx = currentIdx - 1; idx <= currentIdx + 1; idx++) {
       const c = chunks.get(idx);
@@ -644,50 +653,130 @@
   }
 
   // =========================================================================
-  // ENVIRONMENT / TIME OF DAY
+  // ENVIRONMENT, SKY DOME & REALISTIC REFLECTIONS
   // =========================================================================
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  pmremGenerator.compileEquirectangularShader();
+
+  const skyGeo = new THREE.SphereGeometry(950, 32, 20);
+  const skyMat = new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false });
+  const skyDome = new THREE.Mesh(skyGeo, skyMat);
+  scene.add(skyDome);
+
+  let currentEnvRT = null;
+
+  function buildSkyAndEnv(mode) {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+
+    if (mode === 'sunset') {
+      grad.addColorStop(0.0, '#1f2a44');
+      grad.addColorStop(0.38, '#7a4557');
+      grad.addColorStop(0.52, '#e3824c');
+      grad.addColorStop(0.58, '#f6b879');
+      grad.addColorStop(1.0, '#2a2220');
+    } else if (mode === 'night') {
+      grad.addColorStop(0.0, '#040711');
+      grad.addColorStop(0.45, '#0b1326');
+      grad.addColorStop(0.55, '#131d36');
+      grad.addColorStop(1.0, '#070a12');
+    } else {
+      grad.addColorStop(0.0, '#2f6db5');
+      grad.addColorStop(0.36, '#6ba6dc');
+      grad.addColorStop(0.50, '#cde2f5');
+      grad.addColorStop(0.56, '#dfe9f2');
+      grad.addColorStop(1.0, '#44583c');
+    }
+
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 256);
+
+    if (mode === 'night') {
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      for (let i = 0; i < 220; i++) {
+        const sx = Math.random() * 512;
+        const sy = Math.random() * 118;
+        const r = Math.random() * 1.1;
+        ctx.fillRect(sx, sy, r, r);
+      }
+    } else {
+      const sunY = mode === 'sunset' ? 124 : 78;
+      const sunGrad = ctx.createRadialGradient(256, sunY, 2, 256, sunY, 64);
+      sunGrad.addColorStop(0, 'rgba(255, 250, 230, 0.95)');
+      sunGrad.addColorStop(0.25, mode === 'sunset' ? 'rgba(255, 170, 95, 0.5)' : 'rgba(255, 245, 215, 0.35)');
+      sunGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = sunGrad;
+      ctx.fillRect(190, sunY - 64, 132, 128);
+    }
+
+    const skyTex = new THREE.CanvasTexture(c);
+    skyTex.mapping = THREE.EquirectangularReflectionMapping;
+    skyMat.map = skyTex;
+    skyMat.needsUpdate = true;
+
+    if (currentEnvRT) currentEnvRT.dispose();
+    currentEnvRT = pmremGenerator.fromEquirectangular(skyTex);
+
+    const envMap = settings.realistic ? currentEnvRT.texture : null;
+    scene.environment = envMap;
+    [paintMat, glassMat, chromeMat, blackGlossMat, rimMat].forEach((m) => {
+      m.envMap = envMap;
+      m.envMapIntensity = settings.realistic ? 1.35 : 0.0;
+      m.needsUpdate = true;
+    });
+  }
+
   function applyEnvironment() {
     let skyColor, fogColor, sunColor, sunInt, hemiSky, hemiGround, hemiInt, hlInt;
 
     if (settings.timeOfDay === 'sunset') {
-      skyColor = 0xd98a5f;
-      fogColor = 0xd98a5f;
-      sunColor = 0xffa45b;
-      sunInt = 1.25;
-      hemiSky = 0xffc699;
-      hemiGround = 0x3b2d26;
-      hemiInt = 0.65;
-      hlInt = 1.2;
+      skyColor = 0xd98a5f; fogColor = 0xd98a5f;
+      sunColor = 0xffa45b; sunInt = 1.4;
+      hemiSky = 0xffc699; hemiGround = 0x3b2d26; hemiInt = 0.65;
+      hlInt = 1.4;
     } else if (settings.timeOfDay === 'night') {
-      skyColor = 0x0b101d;
-      fogColor = 0x0b101d;
-      sunColor = 0x6b86b8;
-      sunInt = 0.28;
-      hemiSky = 0x1e293b;
-      hemiGround = 0x0f172a;
-      hemiInt = 0.35;
-      hlInt = 4.2;
+      skyColor = 0x0b101d; fogColor = 0x0b101d;
+      sunColor = 0x6b86b8; sunInt = 0.3;
+      hemiSky = 0x1e293b; hemiGround = 0x0f172a; hemiInt = 0.35;
+      hlInt = 4.5;
     } else {
-      skyColor = 0x9ec5e8;
-      fogColor = 0xaecde8;
-      sunColor = 0xfff6e5;
-      sunInt = 1.35;
-      hemiSky = 0xdbeafe;
-      hemiGround = 0x3b5230;
-      hemiInt = 0.78;
+      skyColor = 0x9ec5e8; fogColor = 0xc5dcf0;
+      sunColor = 0xfff6e5; sunInt = 1.45;
+      hemiSky = 0xdbeafe; hemiGround = 0x3b5230; hemiInt = 0.78;
       hlInt = 0;
     }
 
+    skyDome.visible = settings.realistic;
     scene.background = new THREE.Color(skyColor);
-    scene.fog = new THREE.Fog(fogColor, settings.drawDistance * 0.32, settings.drawDistance);
+
+    if (settings.realistic) {
+      scene.fog = new THREE.FogExp2(fogColor, 1.35 / settings.drawDistance);
+      renderer.toneMappingExposure = 1.12;
+      paintMat.clearcoat = 1.0;
+      roadMat.bumpScale = 0.035;
+      roadMat.roughness = 0.74;
+    } else {
+      scene.fog = new THREE.Fog(fogColor, settings.drawDistance * 0.32, settings.drawDistance);
+      renderer.toneMappingExposure = 1.0;
+      paintMat.clearcoat = 0.0;
+      roadMat.bumpScale = 0.0;
+      roadMat.roughness = 0.92;
+    }
+    roadMat.needsUpdate = true;
+
+    buildSkyAndEnv(settings.timeOfDay);
+
     sunLight.color.setHex(sunColor);
-    sunLight.intensity = sunInt;
+    sunLight.intensity = settings.realistic ? sunInt : sunInt * 0.9;
     hemiLight.color.setHex(hemiSky);
     hemiLight.groundColor.setHex(hemiGround);
     hemiLight.intensity = hemiInt;
 
     headlights.forEach((h) => (h.intensity = hlInt));
-    camera.far = settings.drawDistance + 250;
+    camera.far = settings.drawDistance + 450;
     camera.updateProjectionMatrix();
   }
 
@@ -706,7 +795,6 @@
 
     audioCtx = new AudioContext();
 
-    // Inline-6 synthesized engine
     osc1 = audioCtx.createOscillator();
     osc2 = audioCtx.createOscillator();
     oscSub = audioCtx.createOscillator();
@@ -732,13 +820,11 @@
     osc2.start();
     oscSub.start();
 
-    // Shared white noise buffer for wind, gravel, and tire chirp
     const bufSize = audioCtx.sampleRate * 2;
     const noiseBuf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
     const data = noiseBuf.getChannelData(0);
     for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
 
-    // Wind & tire hum
     const windSrc = audioCtx.createBufferSource();
     windSrc.buffer = noiseBuf;
     windSrc.loop = true;
@@ -753,7 +839,6 @@
     windGain.connect(audioCtx.destination);
     windSrc.start();
 
-    // Off-road gravel rumble
     const gravelSrc = audioCtx.createBufferSource();
     gravelSrc.buffer = noiseBuf;
     gravelSrc.loop = true;
@@ -767,7 +852,6 @@
     gravelGain.connect(audioCtx.destination);
     gravelSrc.start();
 
-    // Subtle tire chirp
     const chirpSrc = audioCtx.createBufferSource();
     chirpSrc.buffer = noiseBuf;
     chirpSrc.loop = true;
@@ -800,7 +884,7 @@
 
     const baseFreq = 44 + rpmNorm * 168;
     osc1.frequency.setTargetAtTime(baseFreq, now, 0.04);
-    osc2.frequency.setTargetAtTime(baseFreq * 1.5, now, 0.04); // inline-6 fifth harmonic
+    osc2.frequency.setTargetAtTime(baseFreq * 1.5, now, 0.04);
     oscSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.04);
 
     engineFilter.frequency.setTargetAtTime(240 + rpmNorm * 1100 + throttle * 450, now, 0.06);
@@ -826,11 +910,11 @@
     y: getRoadY(0),
     z: 0,
     heading: 0,
-    speed: 0, // m/s
+    speed: 0,
     steerAngle: 0,
     pitch: 0,
     roll: 0,
-    gear: 0, // -1 = R, 0 = N, 1..8
+    gear: 0,
     rpm: 0.12,
     distance: 0
   };
@@ -934,6 +1018,15 @@
     settingsOverlay.classList.add('hidden');
   }
 
+  const btnRealistic = document.getElementById('btn-realistic');
+  if (btnRealistic) {
+    btnRealistic.addEventListener('click', () => {
+      settings.realistic = !settings.realistic;
+      btnRealistic.classList.toggle('active', settings.realistic);
+      applyEnvironment();
+    });
+  }
+
   document.getElementById('btn-settings').addEventListener('click', openSettings);
   document.getElementById('btn-close-settings').addEventListener('click', closeSettings);
   document.getElementById('btn-camera').addEventListener('click', cycleCamera);
@@ -943,7 +1036,6 @@
     if (e.target === settingsOverlay) closeSettings();
   });
 
-  // Tabs
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
@@ -953,7 +1045,6 @@
     });
   });
 
-  // Mute sync
   const optMute = document.getElementById('opt-mute');
   const iconVolOn = document.getElementById('icon-vol-on');
   const iconVolOff = document.getElementById('icon-vol-off');
@@ -975,7 +1066,6 @@
     syncMuteUI();
   });
 
-  // Graphics controls
   const optPreset = document.getElementById('opt-preset');
   const optTime = document.getElementById('opt-time');
   const optShadows = document.getElementById('opt-shadows');
@@ -1051,7 +1141,6 @@
     document.getElementById('val-scenery').textContent = optScenery.value + '%';
   });
 
-  // Audio sliders
   const optEngVol = document.getElementById('opt-engine-vol');
   const optAmbVol = document.getElementById('opt-ambient-vol');
 
@@ -1065,7 +1154,6 @@
     document.getElementById('val-ambient-vol').textContent = optAmbVol.value + '%';
   });
 
-  // Keybind list rendering
   function formatKeyCode(code) {
     if (!code) return '—';
     return code
@@ -1136,12 +1224,11 @@
     const distFromCenter = Math.abs(car.x - roadX);
     const offRoad = distFromCenter > ROAD_WIDTH * 0.5 + 1.0;
 
-    // Progressive 300 km/h torque & aero drag (~5.2-5.5s 0-100 km/h)
+    // Tuned 300 km/h torque & aero drag
     const speedRatio = Math.max(0, car.speed / MAX_SPEED_MS);
     const engineForce = 6.9 * (1 - 0.42 * Math.pow(speedRatio, 1.35));
     const aeroDrag = 0.0002 * car.speed * Math.abs(car.speed);
     const rollingDrag = (offRoad ? 0.55 : 0.025) * car.speed;
-
 
     let targetPitch = 0;
 
@@ -1169,37 +1256,30 @@
       targetPitch = -0.03;
     }
 
-    // Apply drag
     car.speed -= (aeroDrag + rollingDrag) * dt;
     if (!accel && !brake && Math.abs(car.speed) < 0.08) car.speed = 0;
 
-    // Clamp top speed (300 km/h) and reverse
     const maxAllowed = offRoad ? MAX_SPEED_MS * 0.55 : MAX_SPEED_MS;
     car.speed = Math.max(-REVERSE_MAX_MS, Math.min(maxAllowed, car.speed));
 
-    // Reactive brake lights
     tailLightMat.emissiveIntensity = (brake && car.speed > 0.2) || handbrake ? 2.6 : 0.7;
 
-    // Speed-sensitive steering for 300 km/h stability
     const steerInput = steerLeft - steerRight;
     const maxSteer = 0.48 / (1 + Math.abs(car.speed) * 0.045);
     const targetSteer = steerInput * maxSteer;
     car.steerAngle += (targetSteer - car.steerAngle) * Math.min(1, dt * 10);
 
-    // Turn rate
     const speedFactor = Math.min(1, Math.abs(car.speed) / 4.5);
     const reverseSign = car.speed >= 0 ? 1 : -1;
     const hbBoost = handbrake ? 1.45 : 1.0;
     const turnRate = car.steerAngle * 2.5 * speedFactor * reverseSign * hbBoost;
     car.heading += turnRate * dt;
 
-    // Advance position (-Z is forward at heading 0)
     const fx = -Math.sin(car.heading);
     const fz = -Math.cos(car.heading);
     car.x += fx * car.speed * dt;
     car.z += fz * car.speed * dt;
 
-    // Gentle tree deflection (no crash physics)
     for (let i = 0; i < chunkPropsObstacles.length; i++) {
       const obs = chunkPropsObstacles[i];
       const dx = car.x - obs.x;
@@ -1215,12 +1295,10 @@
       }
     }
 
-    // Keep car within soft countryside boundary
     const maxLateral = 72;
     if (car.x - roadX > maxLateral) car.x = roadX + maxLateral;
     if (car.x - roadX < -maxLateral) car.x = roadX - maxLateral;
 
-    // Track surface elevation & slope pitch
     const groundY = offRoad ? getTerrainY(car.x, car.z) : getRoadY(car.z);
     const aheadY = offRoad
       ? getTerrainY(car.x + fx * 1.6, car.z + fz * 1.6)
@@ -1230,12 +1308,10 @@
     car.y += (groundY - car.y) * Math.min(1, dt * 18);
     car.pitch += (slopePitch + targetPitch - car.pitch) * Math.min(1, dt * 10);
 
-    // Body roll in corners
     const lateralG = Math.abs(car.speed) * turnRate;
     const targetRoll = THREE.MathUtils.clamp(-lateralG * 0.045, -0.08, 0.08);
     car.roll += (targetRoll - car.roll) * Math.min(1, dt * 8);
 
-    // Distance & 8-speed automatic gear/RPM calculation
     car.distance += Math.abs(car.speed) * dt;
     const kmh = Math.abs(car.speed) * 3.6;
 
@@ -1258,17 +1334,14 @@
       car.rpm += (targetRpm - car.rpm) * Math.min(1, dt * 12);
     }
 
-    // Update car 3D transform
     carGroup.position.set(car.x, car.y, car.z);
     carGroup.rotation.set(0, car.heading, 0);
     carBody.rotation.set(car.pitch, 0, car.roll);
 
-    // Rotate & steer wheels
     const wheelSpin = (car.speed * dt) / 0.34;
     wheelMeshes.forEach((w) => (w.rotation.x -= wheelSpin));
     frontWheelPivots.forEach((p) => (p.rotation.y = car.steerAngle * 1.4));
 
-    // Update audio
     const slip = (handbrake && kmh > 25 ? 0.8 : 0) + Math.max(0, Math.abs(lateralG) - 9) * 0.12;
     updateAudio(car.speed, car.rpm, accel, offRoad, slip);
   }
@@ -1279,7 +1352,6 @@
     const fz = -Math.cos(car.heading);
 
     if (camModeIdx === 2) {
-      // Hood cam locked tightly to car
       camera.position.set(
         car.x + fx * -mode.dist,
         car.y + mode.height,
@@ -1310,15 +1382,15 @@
       camera.lookAt(camCurrentLook);
     }
 
-    // Dynamic FOV sensation at high speeds
     const targetFov = 58 + (Math.abs(car.speed) / MAX_SPEED_MS) * 18;
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
     camera.updateProjectionMatrix();
 
-    // Keep directional sun shadow frustum centered on car
     sunLight.position.set(car.x + 35, car.y + 55, car.z + 25);
     sunLight.target.position.set(car.x, car.y, car.z - 15);
     sunLight.target.updateMatrixWorld();
+
+    skyDome.position.set(car.x, car.y, car.z);
   }
 
   function updateHUD() {
@@ -1327,7 +1399,6 @@
     gearValueEl.textContent = car.gear === -1 ? 'R' : car.gear === 0 ? 'N' : car.gear;
     distanceEl.textContent = (car.distance / 1000).toFixed(1) + ' km';
 
-    // Arc lengths for 240 deg sweep
     const speedFill = (Math.min(kmh, MAX_SPEED_KMH) / MAX_SPEED_KMH) * 343.5;
     speedArcEl.setAttribute('stroke-dasharray', `${speedFill.toFixed(1)} 515.2`);
 
